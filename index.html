@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pulpdeck: track your physical media</title>
+<meta name="description" content="Pulpdeck catalogs the movies and TV on your shelf. Scan barcodes, share with your household, works offline." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&amp;family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&amp;family=IBM+Plex+Mono:wght@400;500;600;700&amp;family=Oswald:wght@500;600;700&amp;family=Playfair+Display:ital,wght@0,700;0,800;1,700&amp;family=Righteous&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<!-- Landing page for pulpdeck.com, taken from the Vol. III-IV design studio (design/design-studio-vol4.html).
+     Static, no build step and no tracking. Desktop layout above 700px, mobile layout below. -->
+<style>
+
+    /* ==========================================================================
+       1. STUDIO SHELL & GLOBAL RESET
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background-color: #0B0C0F;
+      color: #F5EFE0;
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* ==========================================================================
+       2. FILM GRAIN OVERLAY & 48dp TAP TARGET COMPLIANCE OVERLAY
+       ========================================================================== */
+    .film-grain-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 38;
+      opacity: calc(var(--grain-base, 0.09) * var(--grain-mult, 1));
+      mix-blend-mode: var(--grain-blend, overlay);
+      transition: opacity 0.2s ease;
+    }
+    body.grain-off { --grain-mult: 0; }
+    body.grain-subtle { --grain-mult: 0.5; }
+    body.grain-classic { --grain-mult: 1; }
+    body.grain-heavy { --grain-mult: 1.75; }
+
+    body.inspect-targets [data-tap-target="48dp"] {
+      outline: 1.5px dashed #38BDF8 !important;
+      outline-offset: -1.5px;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(56, 189, 248, 0.16),
+        rgba(56, 189, 248, 0.16) 4px,
+        transparent 4px,
+        transparent 8px
+      ) !important;
+      position: relative;
+    }
+    body.inspect-targets [data-tap-target="48dp"]::before {
+      content: '48dp+';
+      position: absolute;
+      top: 1px;
+      left: 2px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 7px;
+      font-weight: 700;
+      color: #020617;
+      background: #38BDF8;
+      padding: 0 3px;
+      border-radius: 2px;
+      line-height: 1.3;
+      pointer-events: none;
+      z-index: 99;
+    }
+
+    /* ==========================================================================
+       3. ALL 7 PULPDECK THEMES (DEFAULT + INVERTED POLARITY VIA body.inverted-polarity)
+       ========================================================================== */
+
+    /* 1. Projection Booth (Default: Dark | Inverted: Light) */
+    .theme-projection {
+      --bg: #120E0B; --surface: #1E1712; --surface-2: #2A2019; --inset: #15100C;
+      --text: #F4EAD8; --text-2: #D4C4A8; --muted: #A49074;
+      --accent: #F29F3D; --accent-2: #D9532F; --accent-text: #120E0B;
+      --border: #3D2E22; --border-subtle: rgba(242,159,61,0.28);
+      --danger: #F87171; --warn: #FBBF24; --ok: #4ADE80;
+      --tabbar: #17120E; --tab-off: #948066; --tab-on: #F29F3D;
+      --fab-bg: linear-gradient(135deg,#F29F3D,#D9532F); --fab-fg: #120E0B; --fab-ring: #17120E;
+      --heading-font: 'Oswald', sans-serif; --body-font: 'DM Sans', sans-serif; --mono-font: 'IBM Plex Mono', monospace;
+      --h-track: 0.04em; --h-trans: uppercase; --r-card: 12px; --r-btn: 10px; --r-chip: 999px;
+      --shadow: 0 8px 20px rgba(0,0,0,0.45); --grain-base: 0.11; --grain-blend: overlay;
+    }
+    body.inverted-polarity .theme-projection {
+      --bg: #F7F1E5; --surface: #EFE5D3; --surface-2: #E4D5BC; --inset: #E8DEC9;
+      --text: #221911; --text-2: #47382B; --muted: #665445;
+      --accent: #B85A0D; --accent-2: #9E3E16; --accent-text: #FFFBF4;
+      --border: #D5C2A5; --border-subtle: rgba(184,90,13,0.28);
+      --danger: #B91C1C; --warn: #9A3412; --ok: #15803D;
+      --tabbar: #EFE5D3; --tab-off: #665445; --tab-on: #B85A0D;
+      --fab-bg: linear-gradient(135deg,#B85A0D,#9E3E16); --fab-fg: #FFFBF4; --fab-ring: #F7F1E5;
+      --shadow: 0 4px 12px rgba(34,25,17,0.08); --grain-base: 0.06; --grain-blend: multiply;
+    }
+
+    /* 2. Tape Deck (Default: Dark | Inverted: Light) */
+    .theme-tapedeck {
+      --bg: #1B1815; --surface: #27221D; --surface-2: #342D26; --inset: #14110F;
+      --text: #F2EAD9; --text-2: #D4C8B4; --muted: #A6967E;
+      --accent: #E85D2A; --accent-2: #C89B54; --accent-text: #FFFFFF;
+      --border: #4A3D31; --border-subtle: rgba(200,155,84,0.34);
+      --danger: #F87171; --warn: #FBBF24; --ok: #4ADE80;
+      --tabbar: #211D19; --tab-off: #94846E; --tab-on: #E85D2A;
+      --fab-bg: #E85D2A; --fab-fg: #FFFFFF; --fab-ring: #C89B54;
+      --heading-font: 'Space Grotesk', sans-serif; --body-font: 'DM Sans', sans-serif; --mono-font: 'IBM Plex Mono', monospace;
+      --h-track: 0.02em; --h-trans: uppercase; --r-card: 6px; --r-btn: 6px; --r-chip: 4px;
+      --shadow: 0 4px 0 rgba(0,0,0,0.45); --grain-base: 0.10; --grain-blend: overlay;
+    }
+    body.inverted-polarity .theme-tapedeck {
+      --bg: #ECE7DD; --surface: #F8F5EF; --surface-2: #E2DBD0; --inset: #E5DFD3;
+      --text: #1D1A16; --text-2: #3F3931; --muted: #5E564B;
+      --accent: #C64012; --accent-2: #856125; --accent-text: #FFFFFF;
+      --border: #C7BEA9; --border-subtle: rgba(29,26,22,0.18);
+      --danger: #B91C1C; --warn: #9A3412; --ok: #15803D;
+      --tabbar: #E4DDD0; --tab-off: #5E564B; --tab-on: #C64012;
+      --fab-bg: #C64012; --fab-fg: #FFFFFF; --fab-ring: #ECE7DD;
+      --shadow: 0 3px 0 rgba(29,26,22,0.12); --grain-base: 0.06; --grain-blend: multiply;
+    }
+
+    /* 3. Neon Arcade (Default: Dark | Inverted: Light) */
+    .theme-arcade {
+      --bg: #080710; --surface: #131126; --surface-2: #1C1938; --inset: #0B0A17;
+      --text: #EEF7FF; --text-2: #B8CEEB; --muted: #8298BF;
+      --accent: #00F0FF; --accent-2: #FF2E93; --accent-text: #080710;
+      --border: #2E2759; --border-subtle: rgba(0,240,255,0.42);
+      --danger: #FF2E93; --warn: #FFE600; --ok: #00F5A0;
+      --tabbar: #0C0A1A; --tab-off: #7487B0; --tab-on: #00F0FF;
+      --fab-bg: #FF2E93; --fab-fg: #FFFFFF; --fab-ring: #00F0FF;
+      --heading-font: 'Space Grotesk', sans-serif; --body-font: 'DM Sans', sans-serif; --mono-font: 'IBM Plex Mono', monospace;
+      --h-track: 0.02em; --h-trans: uppercase; --r-card: 6px; --r-btn: 6px; --r-chip: 4px;
+      --shadow: 0 0 14px rgba(0,240,255,0.14); --grain-base: 0.09; --grain-blend: screen;
+    }
+    body.inverted-polarity .theme-arcade {
+      --bg: #F2F4FF; --surface: #FFFFFF; --surface-2: #E6EAFA; --inset: #EAEFF8;
+      --text: #120F26; --text-2: #343A57; --muted: #525B7D;
+      --accent: #006E87; --accent-2: #B80F65; --accent-text: #FFFFFF;
+      --border: #C5CBEB; --border-subtle: rgba(0,110,135,0.28);
+      --danger: #B80F65; --warn: #9A5B00; --ok: #0D7A52;
+      --tabbar: #FFFFFF; --tab-off: #525B7D; --tab-on: #006E87;
+      --fab-bg: #B80F65; --fab-fg: #FFFFFF; --fab-ring: #006E87;
+      --shadow: 0 4px 12px rgba(18,15,38,0.07); --grain-base: 0.05; --grain-blend: multiply;
+    }
+
+    /* 4. Noir (Default: Light Pulp | Inverted: Dark Noir) */
+    .theme-noir {
+      --bg: #F5F3EE; --surface: #FFFFFF; --surface-2: #EAE6DC; --inset: #EAE6DC;
+      --text: #111111; --text-2: #2E2E2E; --muted: #525252;
+      --accent: #C81D25; --accent-2: #111111; --accent-text: #FFFFFF;
+      --border: #111111; --border-subtle: #111111;
+      --danger: #C81D25; --warn: #9A3412; --ok: #14532D;
+      --tabbar: #F5F3EE; --tab-off: #525252; --tab-on: #C81D25;
+      --fab-bg: #C81D25; --fab-fg: #FFFFFF; --fab-ring: #111111;
+      --heading-font: 'Playfair Display', serif; --body-font: 'DM Sans', sans-serif; --mono-font: 'IBM Plex Mono', monospace;
+      --h-track: 0em; --h-trans: none; --r-card: 2px; --r-btn: 2px; --r-chip: 2px;
+      --shadow: 3px 3px 0 #111111; --grain-base: 0.08; --grain-blend: multiply;
+    }
+    body.inverted-polarity .theme-noir {
+      --bg: #0F0F11; --surface: #1A1A1E; --surface-2: #26262C; --inset: #131317;
+      --text: #F3F1EC; --text-2: #CFCBC2; --muted: #9C988F;
+      --accent: #E63946; --accent-2: #F3F1EC; --accent-text: #0F0F11;
+      --border: #3C3C42; --border-subtle: #3C3C42;
+      --danger: #E63946; --warn: #FBBF24; --ok: #4ADE80;
+      --tabbar: #131317; --tab-off: #9C988F; --tab-on: #E63946;
+      --fab-bg: #E63946; --fab-fg: #0F0F11; --fab-ring: #F3F1EC;
+      --shadow: 3px 3px 0 #000000; --grain-base: 0.11; --grain-blend: screen;
+    }
+
+    /* 5. Drive-In (Default: Dark | Inverted: Light) */
+    .theme-drivein {
+      --bg: #101D26; --surface: #182C3A; --surface-2: #213B4D; --inset: #12222D;
+      --text: #F5EFE1; --text-2: #D4E3F2; --muted: #92ACC9;
+      --accent: #2EC4B6; --accent-2: #E03A3E; --accent-text: #101D26;
+      --border: #2B4759; --border-subtle: rgba(46,196,182,0.38);
+      --danger: #FF6B74; --warn: #FBBF24; --ok: #2EC4B6;
+      --tabbar: #12222D; --tab-off: #92ACC9; --tab-on: #2EC4B6;
+      --fab-bg: #E03A3E; --fab-fg: #F5EFE1; --fab-ring: #2EC4B6;
+      --heading-font: 'Righteous', cursive; --body-font: 'DM Sans', sans-serif; --mono-font: 'IBM Plex Mono', monospace;
+      --h-track: 0.01em; --h-trans: none; --r-card: 14px; --r-btn: 999px; --r-chip: 999px;
+      --shadow: 0 8px 18px rgba(5,10,20,0.45); --grain-base: 0.09; --grain-blend: overlay;
+    }
+    body.inverted-polarity .theme-drivein {
+      --bg: #FAF5E8; --surface: #FFFFFF; --surface-2: #EDE6D5; --inset: #F1EBDC;
+      --text: #14232E; --text-2: #354A59; --muted: #4E6475;
+      --accent: #0E786E; --accent-2: #B82328; --accent-text: #FFFFFF;
+      --border: #D2C7B0; --border-subtle: rgba(14,120,110,0.28);
+      --danger: #B82328; --warn: #9A3412; --ok: #0E786E;
+      --tabbar: #FFFFFF; --tab-off: #4E6475; --tab-on: #0E786E;
+      --fab-bg: #B82328; --fab-fg: #FFFFFF; --fab-ring: #0E786E;
+      --shadow: 0 4px 12px rgba(20,35,46,0.08); --grain-base: 0.05; --grain-blend: multiply;
+    }
+
+    /* 6. Singularity (Default: Dark | Inverted: Light) */
+    .theme-singularity {
+      --bg: #070912; --surface: #13182B; --surface-2: #1C2340; --inset: #0C0F1D;
+      --text: #EFF5FF; --text-2: #CBD5E1; --muted: #7DD3FC;
+      --accent: #38E8FF; --accent-2: #7C5CFF; --accent-text: #070912;
+      --border: #2D3860; --border-subtle: rgba(124,92,255,0.42);
+      --danger: #F472B6; --warn: #FBBF24; --ok: #2DD4BF;
+      --tabbar: #0B0E1C; --tab-off: #7688A8; --tab-on: #38E8FF;
+      --fab-bg: linear-gradient(135deg,#38E8FF,#7C5CFF); --fab-fg: #070912; --fab-ring: #FFFFFF;
+      --heading-font: 'Space Grotesk', sans-serif; --body-font: 'DM Sans', sans-serif; --mono-font: 'IBM Plex Mono', monospace;
+      --h-track: -0.02em; --h-trans: none; --r-card: 14px; --r-btn: 12px; --r-chip: 999px;
+      --shadow: 0 10px 24px rgba(0,0,0,0.55); --grain-base: 0.10; --grain-blend: screen;
+    }
+    body.inverted-polarity .theme-singularity {
+      --bg: #EEF2FA; --surface: #FFFFFF; --surface-2: #E2E8F5; --inset: #E6ECF7;
+      --text: #0E1324; --text-2: #363B5C; --muted: #51587D;
+      --accent: #5436DB; --accent-2: #0077A8; --accent-text: #FFFFFF;
+      --border: #CBD5EC; --border-subtle: rgba(84,54,219,0.3);
+      --danger: #BE185D; --warn: #9A3412; --ok: #0F766E;
+      --tabbar: #FFFFFF; --tab-off: #51587D; --tab-on: #5436DB;
+      --fab-bg: linear-gradient(135deg,#5436DB,#0077A8); --fab-fg: #FFFFFF; --fab-ring: #EEF2FA;
+      --shadow: 0 6px 18px rgba(14,19,36,0.08); --grain-base: 0.05; --grain-blend: multiply;
+    }
+
+    /* 7. Rental Night (Default: Dark | Inverted: Light) */
+    .theme-rental {
+      --bg: #0D2259; --surface: #15337E; --surface-2: #1D4199; --inset: #081740;
+      --text: #F9FAFF; --text-2: #DBE7FF; --muted: #FFC72C;
+      --accent: #FFC72C; --accent-2: #FFFFFF; --accent-text: #0D2259;
+      --border: #2D52AC; --border-subtle: rgba(255,199,44,0.65);
+      --danger: #FF6B6B; --warn: #FFC72C; --ok: #4ADE80;
+      --tabbar: #091945; --tab-off: #9BB8F2; --tab-on: #FFC72C;
+      --fab-bg: #FFC72C; --fab-fg: #0D2259; --fab-ring: #FFFFFF;
+      --heading-font: 'Oswald', sans-serif; --body-font: 'DM Sans', sans-serif; --mono-font: 'IBM Plex Mono', monospace;
+      --h-track: 0.04em; --h-trans: uppercase; --r-card: 8px; --r-btn: 8px; --r-chip: 6px;
+      --shadow: 0 5px 0 #081740; --grain-base: 0.10; --grain-blend: overlay;
+    }
+    body.inverted-polarity .theme-rental {
+      --bg: #F4F6FC; --surface: #FFFFFF; --surface-2: #E4ECFA; --inset: #E8EFFC;
+      --text: #0D2052; --text-2: #2D4073; --muted: #4A5E91;
+      --accent: #183CA0; --accent-2: #9E6E00; --accent-text: #FFFFFF;
+      --border: #C3CEEA; --border-subtle: rgba(24,60,160,0.28);
+      --danger: #B91C1C; --warn: #9E6E00; --ok: #15803D;
+      --tabbar: #FFFFFF; --tab-off: #4A5E91; --tab-on: #183CA0;
+      --fab-bg: #FFC72C; --fab-fg: #0D2052; --fab-ring: #183CA0;
+      --shadow: 0 4px 0 rgba(13,32,82,0.1); --grain-base: 0.05; --grain-blend: multiply;
+    }
+
+    /* Atmospheric subtle textures */
+    .theme-arcade .phone-screen::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 35;
+      background: repeating-linear-gradient(0deg, rgba(0,0,0,0.18) 0px, rgba(0,0,0,0.18) 1px, transparent 1px, transparent 3px);
+    }
+    body.inverted-polarity .theme-arcade .phone-screen::after { opacity: 0.25; }
+    .theme-noir .phone-screen {
+      background-image: radial-gradient(rgba(17,17,17,0.08) 1px, transparent 1px);
+      background-size: 6px 6px;
+    }
+    body.inverted-polarity .theme-noir .phone-screen {
+      background-image: radial-gradient(rgba(243,241,236,0.08) 1px, transparent 1px);
+    }
+    .theme-noir .art-wrap svg { filter: grayscale(100%) contrast(1.18); }
+
+    /* ==========================================================================
+       4. PHONE HARDWARE SHELL (EXACT 360x800dp) & SHARED UI PRIMITIVES
+       ========================================================================== */
+    .phone-bezel {
+      width: 376px;
+      height: 816px;
+      padding: 8px;
+      border-radius: 38px;
+      background: linear-gradient(145deg, #2C2E36 0%, #121318 50%, #23252C 100%);
+      box-shadow: 0 22px 48px rgba(0,0,0,0.58), 0 0 0 1px rgba(255,255,255,0.09);
+      flex-shrink: 0;
+    }
+
+    .phone-screen {
+      width: 360px;
+      height: 800px;
+      border-radius: 30px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--body-font);
+      isolation: isolate;
+    }
+
+    .status-bar {
+      height: 30px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      position: relative;
+      z-index: 30;
+      flex-shrink: 0;
+      color: var(--text);
+    }
+
+    .camera-punch {
+      width: 10px; height: 10px; border-radius: 999px; background: #09090B;
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    }
+
+    .screen-body {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      position: relative;
+      z-index: 10;
+      padding: 4px 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bottom-tab-bar {
+      height: 68px;
+      flex-shrink: 0;
+      background: var(--tabbar);
+      border-top: 1px solid var(--border-subtle);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      align-items: center;
+      padding: 0 4px 10px;
+      position: relative;
+      z-index: 40;
+    }
+    .gesture-pill {
+      position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+      width: 96px; height: 3.5px; border-radius: 99px; background: var(--muted); opacity: 0.45;
+    }
+    .tab-item {
+      height: 50px; min-width: 48px; min-height: 48px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      background: transparent; border: none; color: var(--tab-off);
+      font-size: 9px; font-weight: 700; cursor: pointer; position: relative;
+    }
+    .tab-item.active { color: var(--tab-on); }
+    .tab-item.active::after {
+      content: ''; position: absolute; bottom: 2px; width: 16px; height: 2.5px;
+      border-radius: 99px; background: var(--tab-on);
+    }
+    .tab-scan-wrap {
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+      height: 58px; position: relative;
+    }
+    .scan-fab {
+      width: 56px; height: 56px; min-width: 48px; min-height: 48px; border-radius: 999px;
+      background: var(--fab-bg); color: var(--fab-fg); border: 3px solid var(--fab-ring);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center;
+      position: absolute; top: -21px; cursor: pointer;
+    }
+    .scan-fab-label { font-size: 9px; font-weight: 800; color: var(--tab-on); margin-bottom: 1px; }
+
+    /* Shared UI Primitives */
+    .ui-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 10px 12px;
+      box-shadow: var(--shadow);
+    }
+    .ui-h {
+      font-family: var(--heading-font);
+      color: var(--text);
+      letter-spacing: var(--h-track);
+      text-transform: var(--h-trans);
+      margin: 0;
+      line-height: 1.08;
+    }
+    .btn-48 {
+      min-height: 48px; min-width: 48px;
+      border-radius: var(--r-btn);
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-weight: 700; font-size: 12px; cursor: pointer; padding: 0 14px;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .btn-48:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent); color: var(--accent-text); border: 1.5px solid var(--accent); }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1.5px solid var(--border); }
+
+    .meta-pill {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: var(--mono-font);
+      font-size: 8.5px;
+      font-weight: 700;
+      background: var(--inset);
+      color: var(--accent);
+      border: 1px solid var(--border-subtle);
+      text-transform: uppercase;
+    }
+
+    /* Toast & Export Spinner */
+    #studio-toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 250;
+      background: #16181F; color: #F5EFE0; border: 1px solid #F25C2A;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.55); opacity: 0; transform: translateY(10px);
+      pointer-events: none; transition: all 0.2s ease;
+    }
+    #studio-toast.show { opacity: 1; transform: translateY(0); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .export-spinner {
+      width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.35);
+      border-top-color: #fff; border-radius: 999px; animation: spin 0.7s linear infinite; display: inline-block;
+    }
+  
+html, body { margin: 0; padding: 0; background: #120E0B; }
+.w-full { width: 100%; } .h-full { height: 100%; }
+.landing-mobile { display: none; }
+@media (max-width: 700px) { .landing-desktop { display: none; } .landing-mobile { display: block; } }
+.landing-desktop > div, .landing-mobile > div { max-width: 1440px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<main>
+<div class="landing-desktop"><div id="landing-desktop-1440" style="width: 100%; background: radial-gradient(80% 24% at 50% 0%, rgba(242, 159, 61, 0.22), transparent 65%), rgb(18, 14, 11); color: rgb(244, 234, 216); font-family: &quot;DM Sans&quot;, sans-serif; border-radius: 0px; border: 0px; overflow: hidden; flex-shrink: 0; transform-origin: center top; margin-bottom: 0px;">
+          <!-- Header -->
+          <div style="padding:22px 64px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(242,159,61,0.18);">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="width:36px;height:36px;">
+        <svg class="w-full h-full" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Pulpdeck Icon">
+          <rect width="128" height="128" rx="28" fill="#F5EFE0"></rect>
+          <rect x="12" y="26" width="104" height="76" rx="10" fill="#14110F"></rect>
+          <rect x="20" y="34" width="88" height="20" rx="4" fill="#F25C2A"></rect>
+          <rect x="26" y="41" width="32" height="5" rx="2.5" fill="#F5EFE0"></rect>
+          <rect x="88" y="41" width="14" height="5" rx="2.5" fill="#14110F"></rect>
+          <rect x="24" y="58" width="80" height="28" rx="6" fill="#F5EFE0"></rect>
+          <g transform="translate(44,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <g transform="translate(84,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <rect x="57" y="69" width="14" height="6" rx="2" fill="#F25C2A"></rect>
+          <path d="M36 102 L42 91 H86 L92 102 Z" fill="#F5EFE0" fill-opacity="0.22"></path>
+        </svg></div>
+              <span style="font-family:'Oswald',sans-serif;font-size:24px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Pulpdeck</span>
+            </div>
+            
+              <div style="display:flex;align-items:center;gap:28px;font-size:14px;font-weight:600;color:#D4C4A8;">
+                <span>Features</span><span>Themes</span><span>Import</span><span>FAQ</span>
+                <span style="background:#F29F3D;color:#120E0B;padding:9px 18px;border-radius:10px;font-weight:800;">Get Pulpdeck</span>
+              </div>
+          </div>
+
+          <!-- Hero -->
+          <div style="padding:68px 64px;display:grid;grid-template-columns:1.1fr 0.9fr;gap:48px;align-items:center;">
+            <div style="display:flex;flex-direction:column;gap:16px;align-items:flex-start;text-align:left;">
+              <div style="width:68px;height:68px;border-radius:16px;overflow:hidden;box-shadow:0 12px 28px rgba(0,0,0,0.5);">
+        <svg class="w-full h-full" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Pulpdeck Icon">
+          <rect width="128" height="128" rx="28" fill="#F5EFE0"></rect>
+          <rect x="12" y="26" width="104" height="76" rx="10" fill="#14110F"></rect>
+          <rect x="20" y="34" width="88" height="20" rx="4" fill="#F25C2A"></rect>
+          <rect x="26" y="41" width="32" height="5" rx="2.5" fill="#F5EFE0"></rect>
+          <rect x="88" y="41" width="14" height="5" rx="2.5" fill="#14110F"></rect>
+          <rect x="24" y="58" width="80" height="28" rx="6" fill="#F5EFE0"></rect>
+          <g transform="translate(44,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <g transform="translate(84,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <rect x="57" y="69" width="14" height="6" rx="2" fill="#F25C2A"></rect>
+          <path d="M36 102 L42 91 H86 L92 102 Z" fill="#F5EFE0" fill-opacity="0.22"></path>
+        </svg></div>
+              <h1 style="font-family:'Oswald',sans-serif;font-size:72px;line-height:0.96;text-transform:uppercase;letter-spacing:0.02em;margin:0;color:#F4EAD8;">
+                Track your <span style="color:#F29F3D;">physical media</span>
+              </h1>
+              <p style="font-size:18px;color:#D4C4A8;line-height:1.5;margin:0;max-width:520px;">
+                The collector-built Android app for your movie and TV shelves, with vinyl, CDs, games, books &amp; comics on the way. No streaming algorithms, just your shelves.
+              </p>
+              <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-start;margin-top:6px;">
+                <div style="background:#14110F;border:1.5px solid #F29F3D;border-radius:12px;padding:10px 18px;display:flex;align-items:center;gap:10px;">
+                  <span style="color:#F29F3D;font-size:20px;">▶</span>
+                  <div style="text-align:left;line-height:1.1;"><div style="font-size:9px;letter-spacing:0.08em;color:#D4C4A8;">COMING SOON TO</div><div style="font-size:15px;font-weight:800;color:#F4EAD8;">Google Play</div></div>
+                </div>
+                <div style="background:#2A2019;border:1.5px solid #3D2E22;border-radius:12px;padding:12px 18px;font-size:14px;font-weight:700;color:#F4EAD8;">Explore themes</div>
+              </div>
+            </div>
+            <!-- 3-Phone Angled Showcase -->
+            <div style="display:flex;justify-content:center;align-items:center;gap:10px;">
+              <div style="width:150px;aspect-ratio:2/3;border-radius:14px;overflow:hidden;border:2px solid #3D2E22;transform:rotate(-8deg);box-shadow:0 16px 32px rgba(0,0,0,0.6);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-NeonHarbor" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#080A1F"></stop><stop offset="100%" stop-color="#1B1642"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-NeonHarbor)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#00F0FF" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#00F0FF" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">NEON HARBOR</text>
+          <text x="100" y="264" text-anchor="middle" fill="#00F0FF" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1989</text>
+        </svg></div>
+              <div style="width:174px;aspect-ratio:2/3;border-radius:14px;overflow:hidden;border:2.5px solid #F29F3D;z-index:2;box-shadow:0 22px 44px rgba(0,0,0,0.75);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-VelvetDetour" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#160E24"></stop><stop offset="100%" stop-color="#3B1838"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-VelvetDetour)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#F29F3D" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#F29F3D" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">VELVET DETOUR</text>
+          <text x="100" y="264" text-anchor="middle" fill="#F29F3D" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1984</text>
+        </svg></div>
+              <div style="width:150px;aspect-ratio:2/3;border-radius:14px;overflow:hidden;border:2px solid #3D2E22;transform:rotate(8deg);box-shadow:0 16px 32px rgba(0,0,0,0.6);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-CopperSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2E140E"></stop><stop offset="100%" stop-color="#5C2414"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-CopperSky)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#E85D2A" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#E85D2A" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">COPPER SKY</text>
+          <text x="100" y="264" text-anchor="middle" fill="#E85D2A" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1977</text>
+        </svg></div>
+            </div>
+          </div>
+
+          <!-- 5 Feature Rows -->
+          <div style="padding:0 64px;">
+            
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:36px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:1;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">01 · CAMERA</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:40px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">Scan a barcode, done</h3>
+            <p style="font-size:16px;color:#D4C4A8;line-height:1.55;margin:0;">Point at any UPC, spine, or cover. Pulpdeck fills in editions, runtimes, and artwork in under a second.</p>
+          </div>
+          <div style="order:2;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:160px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              ▌│█║▌║▌║ 0 19482 74910 2 ║▌║<br><span style="color:#4ADE80;">✓ Velvet Detour (4K) · Shelf A-02</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:36px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:2;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">02 · MIGRATE</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:40px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">Import your spreadsheet</h3>
+            <p style="font-size:16px;color:#D4C4A8;line-height:1.55;margin:0;">Already tracking in Excel, CSV, or Google Sheets? Map your columns once and bring your whole shelf over.</p>
+          </div>
+          <div style="order:1;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:160px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              Movie_Sheet.xlsx → Pulpdeck<br><span style="color:#F4EAD8;">445 titles imported · 10 merged</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:36px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:1;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">03 · PERSONALITY</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:40px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">7 themes, light &amp; dark</h3>
+            <p style="font-size:16px;color:#D4C4A8;line-height:1.55;margin:0;">From Projection Booth amber to Neon Arcade scanlines and crisp Noir newsprint — plus adjustable 35mm film grain.</p>
+          </div>
+          <div style="order:2;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:160px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              Projection · Tape · Arcade · Noir<br>Drive-In · Singularity · Rental Night
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:36px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:2;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">04 · CIRCLES</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:40px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">Share with your household</h3>
+            <p style="font-size:16px;color:#D4C4A8;line-height:1.55;margin:0;">Set Owner, Editor, Viewer, and PIN-locked Kid profiles. Track every disc lent out with due-date reminders.</p>
+          </div>
+          <div style="order:1;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:160px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              Mercer House · 4 Members<br><span style="color:#F87171;">● 1 Loan Due Dec 23</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:36px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:1;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">05 · LOCAL-FIRST</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:40px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">Works offline</h3>
+            <p style="font-size:16px;color:#D4C4A8;line-height:1.55;margin:0;">Standing in a basement record shop with zero signal? Search your entire shelf instantly and sync later.</p>
+          </div>
+          <div style="order:2;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:160px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              ⚡ Stored on your phone · Instant search<br><span style="color:#D4C4A8;">Offline-ready in every record shop</span>
+            </div>
+          </div>
+        </div>
+          </div>
+
+          <!-- Interactive 7-Theme Switcher Strip -->
+          <div style="padding:56px 64px;text-align:center;" data-landing-switcher="">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">7 RETRO-FUTURISTIC THEMES</div>
+            <h2 style="font-family:'Oswald',sans-serif;font-size:44px;text-transform:uppercase;margin:6px 0 18px;">Pick your collector vibe</h2>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:22px;">
+              
+                <button type="button" data-lp-theme="theme-projection" data-lp-name="Projection Booth" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #F29F3D;background:#F29F3D;color:#120E0B;">
+                  Projection Booth
+                </button>
+                <button type="button" data-lp-theme="theme-tapedeck" data-lp-name="Tape Deck" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Tape Deck
+                </button>
+                <button type="button" data-lp-theme="theme-arcade" data-lp-name="Neon Arcade" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Neon Arcade
+                </button>
+                <button type="button" data-lp-theme="theme-noir" data-lp-name="Noir" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Noir
+                </button>
+                <button type="button" data-lp-theme="theme-drivein" data-lp-name="Drive-In" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Drive-In
+                </button>
+                <button type="button" data-lp-theme="theme-singularity" data-lp-name="Singularity" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Singularity
+                </button>
+                <button type="button" data-lp-theme="theme-rental" data-lp-name="Rental Night" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Rental Night
+                </button>
+            </div>
+            <!-- Live Theme Preview Card -->
+            <div data-lp-preview="" class="theme-projection" style="max-width:340px;margin:0 auto;background:var(--bg);color:var(--text);font-family:var(--body-font);border:2px solid var(--border);border-radius:20px;padding:16px;text-align:left;box-shadow:0 18px 40px rgba(0,0,0,0.5);">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <span class="ui-h" style="font-size:18px;" data-lp-preview-title="">Projection Booth</span>
+                <span class="meta-pill">445 TITLES</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+                <div class="art-wrap" style="aspect-ratio:2/3;border-radius:6px;overflow:hidden;border:1px solid var(--border);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-VelvetDetour" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#160E24"></stop><stop offset="100%" stop-color="#3B1838"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-VelvetDetour)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#F29F3D" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#F29F3D" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">VELVET DETOUR</text>
+          <text x="100" y="264" text-anchor="middle" fill="#F29F3D" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1984</text>
+        </svg></div><div class="art-wrap" style="aspect-ratio:2/3;border-radius:6px;overflow:hidden;border:1px solid var(--border);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-NeonHarbor" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#080A1F"></stop><stop offset="100%" stop-color="#1B1642"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-NeonHarbor)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#00F0FF" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#00F0FF" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">NEON HARBOR</text>
+          <text x="100" y="264" text-anchor="middle" fill="#00F0FF" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1989</text>
+        </svg></div><div class="art-wrap" style="aspect-ratio:2/3;border-radius:6px;overflow:hidden;border:1px solid var(--border);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-CopperSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2E140E"></stop><stop offset="100%" stop-color="#5C2414"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-CopperSky)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#E85D2A" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#E85D2A" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">COPPER SKY</text>
+          <text x="100" y="264" text-anchor="middle" fill="#E85D2A" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1977</text>
+        </svg></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FAQ -->
+          <div style="padding:24px 64px 56px;max-width:860px;margin:0 auto;">
+            <h2 style="font-family:'Oswald',sans-serif;font-size:40px;text-transform:uppercase;text-align:center;margin:0 0 18px;">Frequently Asked Questions</h2>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>Does Pulpdeck work without an account?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">−</span>
+          </button>
+          <div data-faq-body="" style="display:block;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Yes. Start in Guest mode on your phone with no sign-up. Sign in later (Google or email) when you want your library backed up to the cloud and shared with your household.</div>
+        </div>
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>Can I import my existing movie spreadsheet?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">+</span>
+          </button>
+          <div data-faq-body="" style="display:none;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Yes. Upload an .xlsx or .csv file (export from Google Sheets or Excel) with automatic column matching and duplicate checks.</div>
+        </div>
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>What physical media formats are supported?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">+</span>
+          </button>
+          <div data-faq-body="" style="display:none;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Movies and TV today: 4K UHD, Blu-ray, DVD, VHS, LaserDisc and digital codes. Music (vinyl, CD, cassette), video games, books and comics are coming next.</div>
+        </div>
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>How does Kid Mode work?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">+</span>
+          </button>
+          <div data-faq-body="" style="display:none;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Pin-lock the library to allowed ratings (like G and PG) with big friendly posters and zero access to settings.</div>
+        </div>
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>Is my collection data private?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">+</span>
+          </button>
+          <div data-faq-body="" style="display:none;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Yes. No ads, no data selling, and you can export your entire library to .xlsx or .csv at any time.</div>
+        </div>
+            </div>
+          </div>
+
+          <!-- Footer -->
+          <div style="padding:32px 64px;background:#0D0A08;border-top:1px solid #3D2E22;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;font-size:12px;color:#A49074;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="width:28px;height:28px;">
+        <svg class="w-full h-full" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Pulpdeck Icon">
+          <rect width="128" height="128" rx="28" fill="#F5EFE0"></rect>
+          <rect x="12" y="26" width="104" height="76" rx="10" fill="#14110F"></rect>
+          <rect x="20" y="34" width="88" height="20" rx="4" fill="#F25C2A"></rect>
+          <rect x="26" y="41" width="32" height="5" rx="2.5" fill="#F5EFE0"></rect>
+          <rect x="88" y="41" width="14" height="5" rx="2.5" fill="#14110F"></rect>
+          <rect x="24" y="58" width="80" height="28" rx="6" fill="#F5EFE0"></rect>
+          <g transform="translate(44,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <g transform="translate(84,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <rect x="57" y="69" width="14" height="6" rx="2" fill="#F25C2A"></rect>
+          <path d="M36 102 L42 91 H86 L92 102 Z" fill="#F5EFE0" fill-opacity="0.22"></path>
+        </svg></div>
+              <span style="color:#F4EAD8;font-weight:700;">Pulpdeck</span>
+              <span>· Track your physical media</span>
+            </div>
+            <div style="display:flex;gap:18px;">
+              <a href="/privacy.html" style="color:#F29F3D;text-decoration:none;font-weight:700;">Privacy Policy</a>
+                            <a href="mailto:hello@pulpdeck.com" style="color:inherit;text-decoration:none;">Contact</a>
+              <span>© 2026 Pulpdeck</span>
+            </div>
+          </div>
+        </div></div>
+<div class="landing-mobile"><div id="landing-mobile-390" style="width: 100%; background: radial-gradient(80% 24% at 50% 0%, rgba(242, 159, 61, 0.22), transparent 65%), rgb(18, 14, 11); color: rgb(244, 234, 216); font-family: &quot;DM Sans&quot;, sans-serif; border-radius: 0px; border: 0px; overflow: hidden; flex-shrink: 0; transform-origin: center top;">
+          <!-- Header -->
+          <div style="padding:16px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(242,159,61,0.18);">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="width:36px;height:36px;">
+        <svg class="w-full h-full" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Pulpdeck Icon">
+          <rect width="128" height="128" rx="28" fill="#F5EFE0"></rect>
+          <rect x="12" y="26" width="104" height="76" rx="10" fill="#14110F"></rect>
+          <rect x="20" y="34" width="88" height="20" rx="4" fill="#F25C2A"></rect>
+          <rect x="26" y="41" width="32" height="5" rx="2.5" fill="#F5EFE0"></rect>
+          <rect x="88" y="41" width="14" height="5" rx="2.5" fill="#14110F"></rect>
+          <rect x="24" y="58" width="80" height="28" rx="6" fill="#F5EFE0"></rect>
+          <g transform="translate(44,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <g transform="translate(84,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <rect x="57" y="69" width="14" height="6" rx="2" fill="#F25C2A"></rect>
+          <path d="M36 102 L42 91 H86 L92 102 Z" fill="#F5EFE0" fill-opacity="0.22"></path>
+        </svg></div>
+              <span style="font-family:'Oswald',sans-serif;font-size:24px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">Pulpdeck</span>
+            </div>
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;">ANDROID</span>
+          </div>
+
+          <!-- Hero -->
+          <div style="padding:32px 20px;display:grid;grid-template-columns:1fr;gap:28px;align-items:center;">
+            <div style="display:flex;flex-direction:column;gap:16px;align-items:center;text-align:center;">
+              <div style="width:68px;height:68px;border-radius:16px;overflow:hidden;box-shadow:0 12px 28px rgba(0,0,0,0.5);">
+        <svg class="w-full h-full" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Pulpdeck Icon">
+          <rect width="128" height="128" rx="28" fill="#F5EFE0"></rect>
+          <rect x="12" y="26" width="104" height="76" rx="10" fill="#14110F"></rect>
+          <rect x="20" y="34" width="88" height="20" rx="4" fill="#F25C2A"></rect>
+          <rect x="26" y="41" width="32" height="5" rx="2.5" fill="#F5EFE0"></rect>
+          <rect x="88" y="41" width="14" height="5" rx="2.5" fill="#14110F"></rect>
+          <rect x="24" y="58" width="80" height="28" rx="6" fill="#F5EFE0"></rect>
+          <g transform="translate(44,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <g transform="translate(84,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <rect x="57" y="69" width="14" height="6" rx="2" fill="#F25C2A"></rect>
+          <path d="M36 102 L42 91 H86 L92 102 Z" fill="#F5EFE0" fill-opacity="0.22"></path>
+        </svg></div>
+              <h1 style="font-family:'Oswald',sans-serif;font-size:46px;line-height:0.96;text-transform:uppercase;letter-spacing:0.02em;margin:0;color:#F4EAD8;">
+                Track your <span style="color:#F29F3D;">physical media</span>
+              </h1>
+              <p style="font-size:15px;color:#D4C4A8;line-height:1.5;margin:0;max-width:520px;">
+                The collector-built Android app for your movie and TV shelves, with vinyl, CDs, games, books &amp; comics on the way. No streaming algorithms, just your shelves.
+              </p>
+              <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:6px;">
+                <div style="background:#14110F;border:1.5px solid #F29F3D;border-radius:12px;padding:10px 18px;display:flex;align-items:center;gap:10px;">
+                  <span style="color:#F29F3D;font-size:20px;">▶</span>
+                  <div style="text-align:left;line-height:1.1;"><div style="font-size:9px;letter-spacing:0.08em;color:#D4C4A8;">COMING SOON TO</div><div style="font-size:15px;font-weight:800;color:#F4EAD8;">Google Play</div></div>
+                </div>
+                <div style="background:#2A2019;border:1.5px solid #3D2E22;border-radius:12px;padding:12px 18px;font-size:14px;font-weight:700;color:#F4EAD8;">Explore themes</div>
+              </div>
+            </div>
+            <!-- 3-Phone Angled Showcase -->
+            <div style="display:flex;justify-content:center;align-items:center;gap:10px;">
+              <div style="width:96px;aspect-ratio:2/3;border-radius:14px;overflow:hidden;border:2px solid #3D2E22;transform:rotate(-8deg);box-shadow:0 16px 32px rgba(0,0,0,0.6);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-NeonHarbor" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#080A1F"></stop><stop offset="100%" stop-color="#1B1642"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-NeonHarbor)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#00F0FF" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#00F0FF" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">NEON HARBOR</text>
+          <text x="100" y="264" text-anchor="middle" fill="#00F0FF" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1989</text>
+        </svg></div>
+              <div style="width:110px;aspect-ratio:2/3;border-radius:14px;overflow:hidden;border:2.5px solid #F29F3D;z-index:2;box-shadow:0 22px 44px rgba(0,0,0,0.75);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-VelvetDetour" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#160E24"></stop><stop offset="100%" stop-color="#3B1838"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-VelvetDetour)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#F29F3D" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#F29F3D" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">VELVET DETOUR</text>
+          <text x="100" y="264" text-anchor="middle" fill="#F29F3D" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1984</text>
+        </svg></div>
+              <div style="width:96px;aspect-ratio:2/3;border-radius:14px;overflow:hidden;border:2px solid #3D2E22;transform:rotate(8deg);box-shadow:0 16px 32px rgba(0,0,0,0.6);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-CopperSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2E140E"></stop><stop offset="100%" stop-color="#5C2414"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-CopperSky)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#E85D2A" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#E85D2A" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">COPPER SKY</text>
+          <text x="100" y="264" text-anchor="middle" fill="#E85D2A" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1977</text>
+        </svg></div>
+            </div>
+          </div>
+
+          <!-- 5 Feature Rows -->
+          <div style="padding:0 20px;">
+            
+        <div style="display:grid;grid-template-columns:1fr;gap:14px;align-items:center;padding:22px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:1;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">01 · CAMERA</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:28px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">Scan a barcode, done</h3>
+            <p style="font-size:14px;color:#D4C4A8;line-height:1.55;margin:0;">Point at any UPC, spine, or cover. Pulpdeck fills in editions, runtimes, and artwork in under a second.</p>
+          </div>
+          <div style="order:2;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:120px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              ▌│█║▌║▌║ 0 19482 74910 2 ║▌║<br><span style="color:#4ADE80;">✓ Velvet Detour (4K) · Shelf A-02</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr;gap:14px;align-items:center;padding:22px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:1;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">02 · MIGRATE</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:28px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">Import your spreadsheet</h3>
+            <p style="font-size:14px;color:#D4C4A8;line-height:1.55;margin:0;">Already tracking in Excel, CSV, or Google Sheets? Map your columns once and bring your whole shelf over.</p>
+          </div>
+          <div style="order:2;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:120px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              Movie_Sheet.xlsx → Pulpdeck<br><span style="color:#F4EAD8;">445 titles imported · 10 merged</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr;gap:14px;align-items:center;padding:22px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:1;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">03 · PERSONALITY</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:28px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">7 themes, light &amp; dark</h3>
+            <p style="font-size:14px;color:#D4C4A8;line-height:1.55;margin:0;">From Projection Booth amber to Neon Arcade scanlines and crisp Noir newsprint — plus adjustable 35mm film grain.</p>
+          </div>
+          <div style="order:2;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:120px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              Projection · Tape · Arcade · Noir<br>Drive-In · Singularity · Rental Night
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr;gap:14px;align-items:center;padding:22px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:1;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">04 · CIRCLES</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:28px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">Share with your household</h3>
+            <p style="font-size:14px;color:#D4C4A8;line-height:1.55;margin:0;">Set Owner, Editor, Viewer, and PIN-locked Kid profiles. Track every disc lent out with due-date reminders.</p>
+          </div>
+          <div style="order:2;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:120px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              Mercer House · 4 Members<br><span style="color:#F87171;">● 1 Loan Due Dec 23</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr;gap:14px;align-items:center;padding:22px 0;border-bottom:1px solid rgba(242,159,61,0.16);">
+          <div style="order:1;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">05 · LOCAL-FIRST</div>
+            <h3 style="font-family:'Oswald',sans-serif;font-size:28px;line-height:1.05;color:#F4EAD8;text-transform:uppercase;margin:6px 0 10px;">Works offline</h3>
+            <p style="font-size:14px;color:#D4C4A8;line-height:1.55;margin:0;">Standing in a basement record shop with zero signal? Search your entire shelf instantly and sync later.</p>
+          </div>
+          <div style="order:2;background:#1E1712;border:1.5px solid #3D2E22;border-radius:16px;padding:18px;display:flex;align-items:center;justify-content:center;min-height:120px;">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#F29F3D;text-align:center;">
+              ⚡ Stored on your phone · Instant search<br><span style="color:#D4C4A8;">Offline-ready in every record shop</span>
+            </div>
+          </div>
+        </div>
+          </div>
+
+          <!-- Interactive 7-Theme Switcher Strip -->
+          <div style="padding:32px 20px;text-align:center;" data-landing-switcher="">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#F29F3D;font-weight:700;letter-spacing:0.1em;">7 RETRO-FUTURISTIC THEMES</div>
+            <h2 style="font-family:'Oswald',sans-serif;font-size:30px;text-transform:uppercase;margin:6px 0 18px;">Pick your collector vibe</h2>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:22px;">
+              
+                <button type="button" data-lp-theme="theme-projection" data-lp-name="Projection Booth" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #F29F3D;background:#F29F3D;color:#120E0B;">
+                  Projection Booth
+                </button>
+                <button type="button" data-lp-theme="theme-tapedeck" data-lp-name="Tape Deck" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Tape Deck
+                </button>
+                <button type="button" data-lp-theme="theme-arcade" data-lp-name="Neon Arcade" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Neon Arcade
+                </button>
+                <button type="button" data-lp-theme="theme-noir" data-lp-name="Noir" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Noir
+                </button>
+                <button type="button" data-lp-theme="theme-drivein" data-lp-name="Drive-In" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Drive-In
+                </button>
+                <button type="button" data-lp-theme="theme-singularity" data-lp-name="Singularity" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Singularity
+                </button>
+                <button type="button" data-lp-theme="theme-rental" data-lp-name="Rental Night" style="padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #3D2E22;background:#1E1712;color:#F4EAD8;">
+                  Rental Night
+                </button>
+            </div>
+            <!-- Live Theme Preview Card -->
+            <div data-lp-preview="" class="theme-projection" style="max-width:340px;margin:0 auto;background:var(--bg);color:var(--text);font-family:var(--body-font);border:2px solid var(--border);border-radius:20px;padding:16px;text-align:left;box-shadow:0 18px 40px rgba(0,0,0,0.5);">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <span class="ui-h" style="font-size:18px;" data-lp-preview-title="">Projection Booth</span>
+                <span class="meta-pill">445 TITLES</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+                <div class="art-wrap" style="aspect-ratio:2/3;border-radius:6px;overflow:hidden;border:1px solid var(--border);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-VelvetDetour" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#160E24"></stop><stop offset="100%" stop-color="#3B1838"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-VelvetDetour)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#F29F3D" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#F29F3D" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">VELVET DETOUR</text>
+          <text x="100" y="264" text-anchor="middle" fill="#F29F3D" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1984</text>
+        </svg></div><div class="art-wrap" style="aspect-ratio:2/3;border-radius:6px;overflow:hidden;border:1px solid var(--border);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-NeonHarbor" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#080A1F"></stop><stop offset="100%" stop-color="#1B1642"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-NeonHarbor)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#00F0FF" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#00F0FF" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">NEON HARBOR</text>
+          <text x="100" y="264" text-anchor="middle" fill="#00F0FF" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1989</text>
+        </svg></div><div class="art-wrap" style="aspect-ratio:2/3;border-radius:6px;overflow:hidden;border:1px solid var(--border);">
+        <svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g-CopperSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2E140E"></stop><stop offset="100%" stop-color="#5C2414"></stop></linearGradient></defs>
+          <rect width="200" height="300" fill="url(#g-CopperSky)"></rect>
+          <circle cx="100" cy="152" r="48" fill="#E85D2A" opacity="0.88"></circle>
+          <rect x="0" y="210" width="200" height="90" fill="#0B0C0F" opacity="0.82"></rect>
+          <line x1="24" y1="210" x2="176" y2="210" stroke="#E85D2A" stroke-width="2.5"></line>
+          <text x="100" y="48" text-anchor="middle" fill="#F5EFE0" font-family="Oswald,sans-serif" font-size="22" font-weight="700" letter-spacing="2">COPPER SKY</text>
+          <text x="100" y="264" text-anchor="middle" fill="#E85D2A" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">1977</text>
+        </svg></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FAQ -->
+          <div style="padding:16px 20px 36px;max-width:860px;margin:0 auto;">
+            <h2 style="font-family:'Oswald',sans-serif;font-size:28px;text-transform:uppercase;text-align:center;margin:0 0 18px;">Frequently Asked Questions</h2>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>Does Pulpdeck work without an account?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">−</span>
+          </button>
+          <div data-faq-body="" style="display:block;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Yes. Start in Guest mode on your phone with no sign-up. Sign in later (Google or email) when you want your library backed up to the cloud and shared with your household.</div>
+        </div>
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>Can I import my existing movie spreadsheet?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">+</span>
+          </button>
+          <div data-faq-body="" style="display:none;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Yes. Upload an .xlsx or .csv file (export from Google Sheets or Excel) with automatic column matching and duplicate checks.</div>
+        </div>
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>What physical media formats are supported?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">+</span>
+          </button>
+          <div data-faq-body="" style="display:none;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Movies and TV today: 4K UHD, Blu-ray, DVD, VHS, LaserDisc and digital codes. Music (vinyl, CD, cassette), video games, books and comics are coming next.</div>
+        </div>
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>How does Kid Mode work?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">+</span>
+          </button>
+          <div data-faq-body="" style="display:none;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Pin-lock the library to allowed ratings (like G and PG) with big friendly posters and zero access to settings.</div>
+        </div>
+        <div style="background:#1E1712;border:1px solid #3D2E22;border-radius:12px;overflow:hidden;">
+          <button type="button" data-faq-toggle="" style="width:100%;text-align:left;padding:15px 18px;background:transparent;border:none;color:#F4EAD8;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+            <span>Is my collection data private?</span>
+            <span style="color:#F29F3D;font-family:'IBM Plex Mono',monospace;">+</span>
+          </button>
+          <div data-faq-body="" style="display:none;padding:0 18px 15px;font-size:13px;color:#D4C4A8;line-height:1.5;">Yes. No ads, no data selling, and you can export your entire library to .xlsx or .csv at any time.</div>
+        </div>
+            </div>
+          </div>
+
+          <!-- Footer -->
+          <div style="padding:24px 20px;background:#0D0A08;border-top:1px solid #3D2E22;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;font-size:12px;color:#A49074;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="width:28px;height:28px;">
+        <svg class="w-full h-full" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Pulpdeck Icon">
+          <rect width="128" height="128" rx="28" fill="#F5EFE0"></rect>
+          <rect x="12" y="26" width="104" height="76" rx="10" fill="#14110F"></rect>
+          <rect x="20" y="34" width="88" height="20" rx="4" fill="#F25C2A"></rect>
+          <rect x="26" y="41" width="32" height="5" rx="2.5" fill="#F5EFE0"></rect>
+          <rect x="88" y="41" width="14" height="5" rx="2.5" fill="#14110F"></rect>
+          <rect x="24" y="58" width="80" height="28" rx="6" fill="#F5EFE0"></rect>
+          <g transform="translate(44,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <g transform="translate(84,72)">
+            <circle r="12" fill="#14110F"></circle><circle r="3.6" fill="#F25C2A"></circle>
+            <circle cx="0" cy="-7.2" r="2.3" fill="#F5EFE0"></circle><circle cx="6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle><circle cx="-4.2" cy="5.8" r="2.3" fill="#F5EFE0"></circle>
+            <circle cx="-6.8" cy="-2.2" r="2.3" fill="#F5EFE0"></circle>
+          </g>
+          <rect x="57" y="69" width="14" height="6" rx="2" fill="#F25C2A"></rect>
+          <path d="M36 102 L42 91 H86 L92 102 Z" fill="#F5EFE0" fill-opacity="0.22"></path>
+        </svg></div>
+              <span style="color:#F4EAD8;font-weight:700;">Pulpdeck</span>
+              <span>· Track your physical media</span>
+            </div>
+            <div style="display:flex;gap:18px;">
+              <a href="/privacy.html" style="color:#F29F3D;text-decoration:none;font-weight:700;">Privacy Policy</a>
+                            <a href="mailto:hello@pulpdeck.com" style="color:inherit;text-decoration:none;">Contact</a>
+              <span>© 2026 Pulpdeck</span>
+            </div>
+          </div>
+        </div></div>
+</main>
+</body>
+</html>
